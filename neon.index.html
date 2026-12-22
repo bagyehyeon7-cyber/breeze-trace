@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Breeze Trace - 파스텔 잔상 추적 리듬게임</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 구글 폰트: Orbitron, Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #d9f2ff;
+            color: #2d4059;
+            font-family: 'Noto Sans KR', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: url('image_b0e281.png') center center / cover no-repeat;
+            overflow: hidden;
+            cursor: none; /* 게임 중 기본 마우스 커서 숨김 */
+        }
+        /* 밝은 배경의 화사함을 살리는 얇은 햇살 톤 레이어 */
+        #game-wrapper::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: rgba(255, 255, 255, 0.08);
+            pointer-events: none;
+            z-index: 0;
+        }
+        canvas {
+            position: relative;
+            z-index: 1;
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .overlay-panel {
+            position: absolute;
+            inset: 0;
+            background: rgba(255, 255, 255, 0.48);
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            cursor: default;
+        }
+        .btn-glow {
+            background: linear-gradient(135deg, #ff8fab 0%, #ffb703 100%);
+            box-shadow: 0 8px 24px rgba(255, 143, 171, 0.45);
+            transition: transform 0.15s, box-shadow 0.2s;
+        }
+        .btn-glow:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 28px rgba(255, 183, 3, 0.55);
+        }
+        .btn-glow:active {
+            transform: scale(0.98);
+        }
+        .title-shadow {
+            text-shadow: 0 4px 16px rgba(255, 255, 255, 0.9), 0 2px 4px rgba(45, 64, 89, 0.15);
+        }
+        .hud-shadow {
+            text-shadow: 0 2px 8px rgba(255, 255, 255, 0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-wrapper">
+        <!-- 상단 HUD -->
+        <div class="absolute top-0 left-0 right-0 z-10 pointer-events-none">
+            <div class="w-full h-2 bg-white/50">
+                <div id="progress-bar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-300 to-rose-400 w-0"></div>
+            </div>
+            <div class="flex justify-between items-start p-5 sm:p-6">
+                <div class="bg-white/60 backdrop-blur-sm px-4 py-2 rounded-2xl shadow-sm border border-white/80">
+                    <div class="text-xs text-emerald-600 font-orbitron font-bold tracking-widest">SCORE</div>
+                    <div id="score-display" class="text-2xl sm:text-3xl font-orbitron font-black text-slate-700">000000</div>
+                </div>
+                <div class="text-center hidden sm:block bg-white/60 backdrop-blur-sm px-5 py-2 rounded-2xl shadow-sm border border-white/80">
+                    <div class="text-xs text-amber-600 font-orbitron font-bold tracking-widest">SYNC RATE</div>
+                    <div id="sync-display" class="text-lg font-orbitron font-black text-slate-700">100%</div>
+                </div>
+                <div class="text-right bg-white/60 backdrop-blur-sm px-4 py-2 rounded-2xl shadow-sm border border-white/80">
+                    <div class="text-xs text-rose-500 font-orbitron font-bold tracking-widest">COMBO</div>
+                    <div id="combo-display" class="text-2xl sm:text-3xl font-orbitron font-black text-rose-500">0</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 게임 캔버스 -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 시작 화면 -->
+        <div id="start-screen" class="overlay-panel p-6 text-center">
+            <div class="text-emerald-600 font-orbitron font-bold text-sm tracking-[0.3em] mb-1 hud-shadow">PASTEL RHYTHM TRACE</div>
+            <h1 class="text-5xl sm:text-6xl font-orbitron font-black text-slate-700 title-shadow mb-6 tracking-tight">
+                BREEZE<br><span class="text-rose-400">TRACE</span>
+            </h1>
+
+            <div class="bg-white/75 border border-white rounded-2xl p-5 mb-6 max-w-sm text-sm text-slate-600 shadow-lg space-y-2">
+                <p>🌼 <strong class="text-slate-800">플레이 방법:</strong></p>
+                <p>따뜻한 <span class="text-amber-500 font-bold">햇살 공(마우스/터치)</span>을 움직여</p>
+                <p>미리 그려지는 <span class="text-rose-400 font-bold">꽃잎 잔상(가이드 라인)</span>과<br>움직이는 타겟을 박자에 맞춰 따라가세요!</p>
+            </div>
+
+            <!-- 내 음악 파일 불러오기 -->
+            <div class="mb-6 flex flex-col items-center gap-2">
+                <!-- 같은 폴더의 MP3 트랙 빠른 선택 -->
+                <div class="flex flex-wrap justify-center gap-2 mb-1">
+                    <button type="button" class="track-btn bg-white/80 hover:bg-white text-slate-700 text-xs font-bold px-3 py-1.5 rounded-full shadow border border-rose-200 transition cursor-pointer" data-src="Screen_Recording_20261223_030340_YouTube.mp3" data-name="트랙 1 (030340)">🎵 트랙 1</button>
+                    <button type="button" class="track-btn bg-white/80 hover:bg-white text-slate-700 text-xs font-bold px-3 py-1.5 rounded-full shadow border border-rose-200 transition cursor-pointer" data-src="Screen_Recording_20261223_030711_YouTube.mp3" data-name="트랙 2 (030711)">🎵 트랙 2</button>
+                    <button type="button" class="track-btn bg-white/80 hover:bg-white text-slate-700 text-xs font-bold px-3 py-1.5 rounded-full shadow border border-rose-200 transition cursor-pointer" data-src="Screen_Recording_20261223_030909_YouTube.mp3" data-name="트랙 3 (030909)">🎵 트랙 3</button>
+                </div>
+                <label for="audio-upload" class="cursor-pointer bg-white/80 hover:bg-white text-slate-700 font-bold text-sm px-6 py-2.5 rounded-full shadow border border-emerald-200 transition flex items-center gap-2">
+                    <span>📂</span>
+                    <span id="upload-label">내 음악 파일 선택 (MP3/WAV)</span>
+                </label>
+                <input id="audio-upload" type="file" accept="audio/*" class="hidden">
+                <div id="music-status" class="text-xs text-emerald-700 font-medium hidden"></div>
+            </div>
+
+            <button id="start-btn" class="btn-glow text-white font-bold text-lg px-12 py-4 rounded-full font-orbitron tracking-wider cursor-pointer">
+                START TRACE
+            </button>
+        </div>
+
+        <!-- 결과 화면 -->
+        <div id="result-screen" class="overlay-panel p-6 text-center hidden">
+            <div class="text-emerald-600 font-orbitron font-bold text-sm tracking-[0.3em] mb-1 hud-shadow">TRACE COMPLETE</div>
+            <h2 id="result-rank" class="text-7xl font-orbitron font-black text-amber-400 title-shadow mb-4">S</h2>
+
+            <div class="bg-white/80 border border-white rounded-2xl p-6 mb-7 w-full max-w-xs space-y-3 text-sm shadow-lg text-slate-600">
+                <div class="flex justify-between">
+                    <span class="font-bold text-slate-500">SCORE</span>
+                    <span id="res-score" class="font-orbitron font-black text-slate-800">0</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="font-bold text-slate-500">MAX COMBO</span>
+                    <span id="res-combo" class="font-orbitron font-black text-rose-500">0</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="font-bold text-slate-500">SYNC RATE</span>
+                    <span id="res-sync" class="font-orbitron font-black text-emerald-600">0%</span>
+                </div>
+            </div>
+
+            <button id="retry-btn" class="btn-glow text-white font-bold text-lg px-12 py-4 rounded-full font-orbitron tracking-wider cursor-pointer">
+                RETRY
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. Web Audio API 사운드 엔진
+         * ==========================================
+         */
+        class AudioEngine {
+            constructor() {
+                this.ctx = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+            playKick(time) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.frequency.setValueAtTime(140, time);
+                osc.frequency.exponentialRampToValueAtTime(0.01, time + 0.35);
+                gain.gain.setValueAtTime(0.65, time);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + 0.35);
+                osc.start(time);
+                osc.stop(time + 0.35);
+            }
+            playHiHat(time) {
+                const bufferSize = this.ctx.sampleRate * 0.06;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'highpass';
+                filter.frequency.value = 6500;
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.12, time);
+                gain.gain.exponentialRampToValueAtTime(0.01, time + 0.06);
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(time);
+            }
+            playSynth(freq, time, duration = 0.2, vol = 0.14) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, time);
+                gain.gain.setValueAtTime(vol, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(time);
+                osc.stop(time + duration);
+            }
+        }
+        const audio = new AudioEngine();
+
+        /**
+         * ==========================================
+         * 2. 게임 설정 및 상태 변수
+         * ==========================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('game-wrapper');
+
+        const startScreen = document.getElementById('start-screen');
+        const resultScreen = document.getElementById('result-screen');
+        const startBtn = document.getElementById('start-btn');
+        const retryBtn = document.getElementById('retry-btn');
+        const scoreEl = document.getElementById('score-display');
+        const comboEl = document.getElementById('combo-display');
+        const syncEl = document.getElementById('sync-display');
+        const progressEl = document.getElementById('progress-bar');
+        const audioUpload = document.getElementById('audio-upload');
+        const uploadLabel = document.getElementById('upload-label');
+        const musicStatus = document.getElementById('music-status');
+
+        let width = 0, height = 0;
+        function resize() {
+            const dpr = window.devicePixelRatio || 1;
+            width = wrapper.clientWidth;
+            height = wrapper.clientHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        const BPM = 120;
+        const BEAT_SEC = 60 / BPM;
+        let TOTAL_DURATION = 32; // 기본 32초 (음악 업로드 시 음악 길이로 자동 변경)
+        const PREVIEW_SEC = 1.6;   // 앞으로 1.6초 뒤의 잔상 경로를 미리 보여줌
+        const TRAIL_SEC = 0.6;     // 지나간 잔상 표시 시간
+
+        // 사용자 업로드 오디오 상태
+        let customAudioEl = null;
+        let customAudioUrl = null;
+        let isCustomAudio = false;
+
+        // 같은 폴더에 있는 기본 MP3 트랙 연결
+        const trackBtns = document.querySelectorAll('.track-btn');
+        function loadLocalTrack(src, name) {
+            if (!customAudioEl) customAudioEl = new Audio();
+            customAudioEl.src = src;
+            customAudioEl.onloadedmetadata = () => {
+                if (customAudioEl.duration && isFinite(customAudioEl.duration)) {
+                    TOTAL_DURATION = customAudioEl.duration;
+                }
+                isCustomAudio = true;
+                musicStatus.textContent = `연결됨: ${name} (${Math.round(TOTAL_DURATION)}초)`;
+                musicStatus.classList.remove('hidden', 'text-rose-500');
+                musicStatus.classList.add('text-emerald-700');
+            };
+            customAudioEl.onerror = () => {
+                isCustomAudio = false;
+                TOTAL_DURATION = 32;
+                musicStatus.textContent = `⚠️ 같은 폴더에 ${src} 파일이 없습니다 (기본 비트로 재생)`;
+                musicStatus.classList.remove('hidden', 'text-emerald-700');
+                musicStatus.classList.add('text-rose-500');
+            };
+            customAudioEl.load();
+        }
+
+        trackBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                trackBtns.forEach(b => b.classList.remove('ring-2', 'ring-rose-400', 'bg-rose-50'));
+                btn.classList.add('ring-2', 'ring-rose-400', 'bg-rose-50');
+                loadLocalTrack(btn.dataset.src, btn.dataset.name);
+            });
+        });
+
+        audioUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            trackBtns.forEach(b => b.classList.remove('ring-2', 'ring-rose-400', 'bg-rose-50'));
+            if (customAudioUrl) URL.revokeObjectURL(customAudioUrl);
+            customAudioUrl = URL.createObjectURL(file);
+            if (!customAudioEl) customAudioEl = new Audio();
+            customAudioEl.onerror = null;
+            customAudioEl.src = customAudioUrl;
+            customAudioEl.onloadedmetadata = () => {
+                if (customAudioEl.duration && isFinite(customAudioEl.duration)) {
+                    TOTAL_DURATION = customAudioEl.duration;
+                }
+                isCustomAudio = true;
+                uploadLabel.textContent = '다른 음악 선택하기';
+                musicStatus.textContent = `선택됨: ${file.name} (${Math.round(TOTAL_DURATION)}초)`;
+                musicStatus.classList.remove('hidden', 'text-rose-500');
+                musicStatus.classList.add('text-emerald-700');
+            };
+        });
+
+        let isPlaying = false;
+        let startTime = 0;
+        let lastBeat = -1;
+        let animationId = null;
+
+        // 플레이어(공) 위치 및 꼬리
+        let player = { x: width / 2, y: height / 2 };
+        let playerTrail = [];
+        let particles = [];
+
+        // 점수/판정 상태
+        let score = 0;
+        let combo = 0;
+        let maxCombo = 0;
+        let hitFrames = 0;
+        let totalFrames = 0;
+        let isSynced = false;
+
+        // 타격감(히트스톱, 화면 흔들림, 쇼크웨이브, 비트 버스트) 상태
+        let hitstopTimer = 0;
+        let screenShake = 0;
+        let beatPulse = 0;
+        let shockwaves = [];
+        let burstPoints = [];
+        let lastBurstBeat = -1;
+
+        /**
+         * ==========================================
+         * 3. 시간에 따른 부드러운 궤적(잔상) 함수
+         * ==========================================
+         * t: 게임 시작 후 경과 시간(초)
+         * 8가지 패턴이 6초마다 부드럽게(보간 전환) 순환됩니다.
+         */
+        function getPatternPos(patternIndex, t, cx, cy, rx, ry) {
+            const p = patternIndex % 8;
+            if (p === 0) {
+                // 0: 부드러운 원형 궤적
+                const angle = t * 1.45;
+                return { x: cx + Math.cos(angle) * rx, y: cy + Math.sin(angle) * ry };
+            } else if (p === 1) {
+                // 1: 리사주(8자) 곡선
+                const angle = t * 1.5;
+                return { x: cx + Math.sin(angle) * rx * 1.15, y: cy + Math.sin(angle * 2) * ry };
+            } else if (p === 2) {
+                // 2: 좌우 왕복 + 위아래 리듬 파동
+                const angle = t * 1.6;
+                return {
+                    x: cx + Math.sin(angle * 1.1) * rx * 1.2,
+                    y: cy + Math.cos(angle * 2.4) * ry * 0.9
+                };
+            } else if (p === 3) {
+                // 3: 통통 튀는 하트 궤적
+                const angle = t * 1.35;
+                const hx = Math.pow(Math.sin(angle), 3);
+                const hy = -(13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle)) / 16;
+                return { x: cx + hx * rx * 1.15, y: cy + hy * ry * 1.05 };
+            } else if (p === 4) {
+                // 4: 각이 살아있는 다이아몬드(마름모) 궤적
+                const angle = t * 1.7;
+                const c = Math.cos(angle);
+                const s = Math.sin(angle);
+                return {
+                    x: cx + Math.sign(c) * Math.pow(Math.abs(c), 1.6) * rx * 1.25,
+                    y: cy + Math.sign(s) * Math.pow(Math.abs(s), 1.6) * ry * 1.15
+                };
+            } else if (p === 5) {
+                // 5: 안팎으로 호흡하는 나선(스파이럴) 회전
+                const angle = t * 2.2;
+                const wave = 0.55 + 0.55 * Math.sin(t * 1.1);
+                return {
+                    x: cx + Math.cos(angle) * rx * wave * 1.15,
+                    y: cy + Math.sin(angle) * ry * wave * 1.15
+                };
+            } else if (p === 6) {
+                // 6: 수직 바운스 웨이브 (경쾌한 점프 느낌)
+                const angle = t * 1.5;
+                return {
+                    x: cx + Math.sin(angle) * rx * 1.25,
+                    y: cy - Math.abs(Math.sin(angle * 2.5)) * ry * 1.1 + ry * 0.45
+                };
+            } else {
+                // 7: 역동적인 5잎 꽃잎(로즈) 피날레
+                const angle = t * 1.65;
+                const r = 0.65 + 0.45 * Math.cos(angle * 5);
+                return {
+                    x: cx + Math.cos(angle) * rx * r * 1.15,
+                    y: cy + Math.sin(angle) * ry * r * 1.15
+                };
+            }
+        }
+
+        function getTargetPosition(t) {
+            const cx = width / 2;
+            const cy = height / 2;
+            const rx = Math.min(width, height) * 0.34;
+            const ry = Math.min(width, height) * 0.28;
+
+            const segmentDuration = 6.0; // 6초마다 새로운 패턴으로 전환
+            const blendDuration = 1.0;   // 전환 시 1초 동안 부드럽게 연결
+            const currentIdx = Math.floor(t / segmentDuration);
+            const timeInSegment = t % segmentDuration;
+
+            const curPos = getPatternPos(currentIdx, t, cx, cy, rx, ry);
+
+            // 다음 패턴으로 넘어가는 마지막 1초 구간에서 부드럽게 보간(Smoothstep)
+            if (timeInSegment > segmentDuration - blendDuration) {
+                const nextPos = getPatternPos(currentIdx + 1, t, cx, cy, rx, ry);
+                let ratio = (timeInSegment - (segmentDuration - blendDuration)) / blendDuration;
+                ratio = ratio * ratio * (3 - 2 * ratio); // Smoothstep
+                return {
+                    x: curPos.x + (nextPos.x - curPos.x) * ratio,
+                    y: curPos.y + (nextPos.y - curPos.y) * ratio
+                };
+            }
+
+            return curPos;
+        }
+
+        /**
+         * ==========================================
+         * 4. 마우스 / 터치 입력 처리
+         * ==========================================
+         */
+        function updatePlayerPos(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            player.x = clientX - rect.left;
+            player.y = clientY - rect.top;
+        }
+
+        wrapper.addEventListener('mousemove', (e) => updatePlayerPos(e.clientX, e.clientY));
+        wrapper.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (e.touches.length > 0) {
+                updatePlayerPos(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: false });
+        wrapper.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                updatePlayerPos(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: true });
+
+        /**
+         * ==========================================
+         * 5. 게임 시작 / 종료 및 비트 스케줄링
+         * ==========================================
+         */
+        function startGame() {
+            audio.init();
+            isPlaying = true;
+            score = 0;
+            combo = 0;
+            maxCombo = 0;
+            hitFrames = 0;
+            totalFrames = 0;
+            lastBeat = -1;
+            playerTrail = [];
+            particles = [];
+            shockwaves = [];
+            burstPoints = [];
+            lastBurstBeat = -1;
+            hitstopTimer = 0;
+            screenShake = 0;
+            beatPulse = 0;
+
+            startScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+
+            if (isCustomAudio && customAudioEl) {
+                customAudioEl.currentTime = 0;
+                customAudioEl.play().catch(() => {});
+            }
+
+            startTime = audio.ctx.currentTime + 0.1;
+            if (animationId) cancelAnimationFrame(animationId);
+            gameLoop();
+        }
+
+        function endGame() {
+            isPlaying = false;
+            if (animationId) cancelAnimationFrame(animationId);
+            if (isCustomAudio && customAudioEl) {
+                customAudioEl.pause();
+            }
+
+            const syncRate = totalFrames > 0 ? Math.round((hitFrames / totalFrames) * 100) : 0;
+            let rank = 'C';
+            if (syncRate >= 85) rank = 'S';
+            else if (syncRate >= 70) rank = 'A';
+            else if (syncRate >= 50) rank = 'B';
+
+            document.getElementById('result-rank').textContent = rank;
+            document.getElementById('res-score').textContent = score.toLocaleString();
+            document.getElementById('res-combo').textContent = maxCombo;
+            document.getElementById('res-sync').textContent = `${syncRate}%`;
+            resultScreen.classList.remove('hidden');
+        }
+
+        function scheduleBeats(currentTime) {
+            const beatIndex = Math.floor((currentTime + 0.15) / BEAT_SEC);
+            while (lastBeat < beatIndex) {
+                lastBeat++;
+                if (lastBeat < 0) continue;
+                const beatTime = startTime + lastBeat * BEAT_SEC;
+
+                // 사용자 음악이 없을 때만 기본 비트/멜로디 재생
+                if (!isCustomAudio) {
+                    audio.playKick(beatTime);
+                    audio.playHiHat(beatTime + BEAT_SEC * 0.5);
+                }
+
+                // 매 정박마다 배경/타겟 비트 펄스
+                beatPulse = 1;
+
+                // 2박자마다 타격감용 '비트 버스트(충격파 포인트)' 생성
+                if (lastBeat >= 2 && lastBeat % 2 === 0 && lastBurstBeat !== lastBeat) {
+                    lastBurstBeat = lastBeat;
+                    const targetTime = lastBeat * BEAT_SEC;
+                    burstPoints.push({
+                        time: targetTime,
+                        hit: false,
+                        missed: false
+                    });
+                }
+
+                // 아르페지오 신스 사운드 (기본 트랙일 때만)
+                if (!isCustomAudio) {
+                    const notes = [261.63, 329.63, 392.00, 493.88, 392.00, 329.63];
+                    const freq = notes[lastBeat % notes.length];
+                    audio.playSynth(freq, beatTime, 0.25, 0.11);
+                }
+            }
+        }
+
+        // 버스트 포인트 타격 시 충격파 + 히트스톱 + 파티클 폭발
+        function triggerBurstEffect(x, y) {
+            hitstopTimer = 0.035; // 35ms 짧은 히트스톱으로 쫀득한 손맛 부여
+            screenShake = 11;     // 화면 흔들림 강도
+            score += 250;
+
+            // 경쾌한 신스 타격음
+            audio.playSynth(783.99, audio.ctx.currentTime, 0.18, 0.22); // G5
+            audio.playSynth(1046.50, audio.ctx.currentTime, 0.24, 0.16); // C6
+
+            // 확산되는 쇼크웨이브 링
+            shockwaves.push({
+                x: x,
+                y: y,
+                radius: 18,
+                maxRadius: 150,
+                alpha: 1,
+                color: '#ffffff'
+            });
+
+            // 사방으로 튀는 버스트 파티클 (햇살 & 꽃잎 색상)
+            for (let i = 0; i < 18; i++) {
+                const angle = (Math.PI * 2 / 18) * i + Math.random() * 0.2;
+                const speed = 4 + Math.random() * 7;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: Math.random() * 4.5 + 2.5,
+                    color: i % 3 === 0 ? '#ff8fab' : (i % 3 === 1 ? '#ffd166' : '#ffffff'),
+                    alpha: 1
+                });
+            }
+        }
+
+        /**
+         * ==========================================
+         * 6. 메인 게임 루프 & 렌더링
+         * ==========================================
+         */
+        function gameLoop() {
+            if (!isPlaying) return;
+
+            const currentTime = (isCustomAudio && customAudioEl && !customAudioEl.paused)
+                ? customAudioEl.currentTime
+                : (audio.ctx.currentTime - startTime);
+            if (currentTime >= TOTAL_DURATION) {
+                endGame();
+                return;
+            }
+
+            scheduleBeats(currentTime);
+
+            // 진행률 표시
+            progressEl.style.width = `${Math.min(100, (currentTime / TOTAL_DURATION) * 100)}%`;
+
+            // 비트 펄스 및 화면 흔들림 감쇠
+            beatPulse = Math.max(0, beatPulse - 0.06);
+            screenShake = Math.max(0, screenShake * 0.85 - 0.2);
+
+            // 히트스톱 중에는 화면을 미세하게 고정해 강렬한 임팩트 표현
+            const target = getTargetPosition(currentTime);
+            const hitRadius = 56;
+            if (hitstopTimer > 0) {
+                hitstopTimer = Math.max(0, hitstopTimer - 0.016);
+                draw(currentTime, target, hitRadius);
+                animationId = requestAnimationFrame(gameLoop);
+                return;
+            }
+
+            // 현재 타겟 위치와 플레이어(공) 거리 계산
+            const dist = Math.hypot(player.x - target.x, player.y - target.y);
+
+            totalFrames++;
+            if (dist <= hitRadius) {
+                isSynced = true;
+                hitFrames++;
+                combo++;
+                if (combo > maxCombo) maxCombo = combo;
+                score += 10 + Math.min(20, Math.floor(combo / 10));
+
+                // 동기화 중 파티클 방출 (반짝이는 꽃가루 느낌)
+                if (Math.random() < 0.45) {
+                    particles.push({
+                        x: target.x + (Math.random() - 0.5) * 16,
+                        y: target.y + (Math.random() - 0.5) * 16,
+                        vx: (Math.random() - 0.5) * 4,
+                        vy: (Math.random() - 0.5) * 4,
+                        size: Math.random() * 4 + 2,
+                        color: Math.random() < 0.5 ? '#ffffff' : '#ffd166',
+                        alpha: 1
+                    });
+                }
+            } else {
+                isSynced = false;
+                combo = 0;
+            }
+
+            // 비트 버스트 포인트 판정 체크
+            for (const bp of burstPoints) {
+                if (bp.hit || bp.missed) continue;
+                const diff = currentTime - bp.time;
+                if (Math.abs(diff) <= 0.14 && dist <= hitRadius * 1.15) {
+                    bp.hit = true;
+                    const bpPos = getTargetPosition(bp.time);
+                    triggerBurstEffect(bpPos.x, bpPos.y);
+                } else if (diff > 0.18) {
+                    bp.missed = true;
+                }
+            }
+
+            // HUD 업데이트
+            const syncRate = totalFrames > 0 ? Math.round((hitFrames / totalFrames) * 100) : 100;
+            scoreEl.textContent = String(score).padStart(6, '0');
+            comboEl.textContent = combo;
+            syncEl.textContent = `${syncRate}%`;
+
+            // 플레이어 꼬리(잔상) 기록
+            playerTrail.push({ x: player.x, y: player.y, synced: isSynced });
+            if (playerTrail.length > 18) playerTrail.shift();
+
+            draw(currentTime, target, hitRadius);
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        function draw(currentTime, target, hitRadius) {
+            ctx.save();
+            ctx.clearRect(0, 0, width, height);
+
+            // 화면 흔들림(Screen Shake) 적용
+            if (screenShake > 0.5) {
+                const sx = (Math.random() - 0.5) * screenShake * 1.4;
+                const sy = (Math.random() - 0.5) * screenShake * 1.4;
+                ctx.translate(sx, sy);
+            }
+
+            // 비트에 맞춘 배경 중앙 햇살 펄스
+            if (beatPulse > 0.01) {
+                const bgGrad = ctx.createRadialGradient(
+                    width / 2, height / 2, 10,
+                    width / 2, height / 2, Math.max(width, height) * 0.55
+                );
+                bgGrad.addColorStop(0, `rgba(255, 255, 255, ${beatPulse * 0.28})`);
+                bgGrad.addColorStop(1, 'transparent');
+                ctx.fillStyle = bgGrad;
+                ctx.fillRect(-20, -20, width + 40, height + 40);
+            }
+
+            // 1. 미리 보여지는 잔상(가이드 경로 - 따뜻한 코랄/핑크 꽃잎 톤) 그리기
+            const steps = 45;
+            for (let i = 0; i < steps; i++) {
+                const ratio = i / steps;
+                const sampleTime = currentTime + ratio * PREVIEW_SEC;
+                const pos = getTargetPosition(sampleTime);
+                const alpha = (1 - ratio) * 0.55;
+                const size = 4 + (1 - ratio) * 14;
+
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, size, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 117, 143, ${alpha})`;
+                ctx.fill();
+            }
+
+            // 2. 잔상 연결선
+            ctx.beginPath();
+            for (let i = 0; i <= 30; i++) {
+                const t = currentTime - TRAIL_SEC * 0.3 + (i / 30) * (PREVIEW_SEC * 0.9);
+                const pos = getTargetPosition(Math.max(0, t));
+                if (i === 0) ctx.moveTo(pos.x, pos.y);
+                else ctx.lineTo(pos.x, pos.y);
+            }
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // 2-1. 다가오는 비트 버스트 포인트(햇살 타격 지점) 그리기
+            for (const bp of burstPoints) {
+                if (bp.hit || bp.missed) continue;
+                const timeUntil = bp.time - currentTime;
+                if (timeUntil > PREVIEW_SEC || timeUntil < -0.2) continue;
+
+                const pos = getTargetPosition(bp.time);
+                const approachRatio = Math.max(0, timeUntil / PREVIEW_SEC);
+                const outerRadius = 22 + approachRatio * 48;
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, outerRadius, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(255, 183, 3, ${0.95 - approachRatio * 0.55})`;
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, 14, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffb703';
+                ctx.shadowColor = '#ffd166';
+                ctx.shadowBlur = 16;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 2-2. 쇼크웨이브(충격파 링) 렌더링
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.radius += (sw.maxRadius - sw.radius) * 0.16;
+                sw.alpha -= 0.045;
+                if (sw.alpha <= 0) {
+                    shockwaves.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = sw.color;
+                ctx.globalAlpha = sw.alpha;
+                ctx.lineWidth = 6 * sw.alpha;
+                ctx.shadowColor = '#ffd166';
+                ctx.shadowBlur = 18;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 3. 현재 박자 타겟 링 (쫓아가야 할 핵심 포인트)
+            const pulse = 1 + beatPulse * 0.18;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(target.x, target.y, hitRadius * 0.72 * pulse, 0, Math.PI * 2);
+            ctx.strokeStyle = isSynced ? '#10b981' : '#ff758f';
+            ctx.lineWidth = isSynced ? 5 : 3.5;
+            ctx.shadowColor = isSynced ? 'rgba(16, 185, 129, 0.6)' : 'rgba(255, 117, 143, 0.6)';
+            ctx.shadowBlur = isSynced ? 18 : 10;
+            ctx.stroke();
+
+            // 타겟 중심 코어
+            ctx.beginPath();
+            ctx.arc(target.x, target.y, 12, 0, Math.PI * 2);
+            ctx.fillStyle = isSynced ? '#ffffff' : 'rgba(255, 117, 143, 0.9)';
+            ctx.fill();
+            ctx.restore();
+
+            // 4. 파티클 렌더링
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= 0.035;
+                if (p.alpha <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            // 5. 플레이어(햇살 공) 잔상 꼬리
+            for (let i = 0; i < playerTrail.length; i++) {
+                const pt = playerTrail[i];
+                const ratio = i / playerTrail.length;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, 4 + ratio * 12, 0, Math.PI * 2);
+                ctx.fillStyle = pt.synced
+                    ? `rgba(16, 185, 129, ${ratio * 0.45})`
+                    : `rgba(255, 255, 255, ${ratio * 0.55})`;
+                ctx.fill();
+            }
+
+            // 6. 플레이어 공 (따뜻한 햇살 & 민트 빛)
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, 16, 0, Math.PI * 2);
+            ctx.fillStyle = isSynced ? '#10b981' : '#ffffff';
+            ctx.shadowColor = isSynced ? 'rgba(16, 185, 129, 0.75)' : 'rgba(45, 64, 89, 0.25)';
+            ctx.shadowBlur = isSynced ? 22 : 12;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, 7, 0, Math.PI * 2);
+            ctx.fillStyle = isSynced ? '#fef08a' : '#ff8fab';
+            ctx.fill();
+            ctx.restore();
+
+            ctx.restore(); // 화면 흔들림 변환 복구
+        }
+
+        startBtn.addEventListener('click', startGame);
+        retryBtn.addEventListener('click', startGame);
+    </script>
+</body>
+</html>
